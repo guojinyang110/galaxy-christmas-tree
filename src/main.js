@@ -305,9 +305,10 @@ async function start() {
     onCanvasTap: () => landscape?.toggleControls(),
     onDoubleTap: () => controls?.toggleTreeAndNebula(),
     onLongPress: () => controls?.wishFireworks(),
-    onPhotoFireworksChange: (playing, failed) => {
+    onPhotoFireworksChange: (playing, failed, completed) => {
       controls?.syncPhotoFireworksUI(playing, failed);
       syncPlayback();
+      if (!playing && completed) controls?.inviteShakeSnow();
     },
     playFireworksWithoutPhotos: (complete) => controls.playFireworksWithoutPhotos(complete),
   });

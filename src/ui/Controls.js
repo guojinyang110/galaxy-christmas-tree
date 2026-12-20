@@ -57,8 +57,11 @@ export class Controls {
     this.selectQuality = document.getElementById('select-quality');
     this.btnSnow = document.getElementById('btn-snow');
     this.snowEffect = new SnowEffect(document.getElementById('snow-layer'));
+    this.shakePrompt = document.getElementById('shake-prompt');
+    this.btnShakeEnable = document.getElementById('btn-shake-enable');
+    this.btnShakeClose = document.getElementById('btn-shake-close');
     this._isCoarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false;
-    this._shakeAsked = false;
+    this._shakePromptShown = false;
     this.btnPhotos = document.getElementById('btn-photos');
     this.photoBadge = document.getElementById('photo-badge');
     this.btnBlessing = document.getElementById('btn-blessing');
@@ -761,6 +764,12 @@ export class Controls {
     this._showToast('许愿成功，烟花马上绽放 ✨', 2200);
   }
 
+  inviteShakeSnow() {
+    if (this._shakePromptShown || !this.shakePrompt) return;
+    this._shakePromptShown = true;
+    this.shakePrompt.classList.remove('hidden');
+  }
+
   _bindEvents() {
     this.btnRotate.addEventListener('click', () => {
       this.experience.setAutoRotate(!this.experience.autoRotate);
@@ -787,16 +796,31 @@ export class Controls {
 
     this.btnSnow?.addEventListener('click', () => {
       this.snowEffect.trigger();
-      if (this._isCoarsePointer && !this._shakeAsked) {
-        this._shakeAsked = true;
-        this.snowEffect.enableShake().then((result) => {
-          if (result === 'enabled') {
-            this._showToast('飘雪来啦 ❄ 摇一摇手机也能下雪', 2800);
-          } else if (result === 'denied') {
-            this._showToast('点击「飘雪」仍可下雪', 2400);
-          }
-        }).catch(() => {});
+    });
+
+    this.btnShakeEnable?.addEventListener('click', async () => {
+      if (!this.btnShakeEnable || this.btnShakeEnable.disabled) return;
+      this.btnShakeEnable.disabled = true;
+      let result = 'unsupported';
+      try {
+        if (this._isCoarsePointer) result = await this.snowEffect.enableShake();
+      } catch {
+        result = 'unsupported';
       }
+      this.btnShakeEnable.disabled = false;
+      this.shakePrompt?.classList.add('hidden');
+      if (result === 'enabled') {
+        this.snowEffect.trigger(48);
+        this._showToast('已开启摇一摇 ❄ 摇一摇手机下一场雪', 3200);
+      } else if (result === 'denied') {
+        this._showToast('未开启运动权限，点「飘雪」也可以下雪', 3000);
+      } else {
+        this._showToast('当前设备不支持摇一摇，点「飘雪」可以下雪', 3000);
+      }
+    });
+
+    this.btnShakeClose?.addEventListener('click', () => {
+      this.shakePrompt?.classList.add('hidden');
     });
 
     this.btnPhotos?.addEventListener('click', () => this.openPhotoModal());

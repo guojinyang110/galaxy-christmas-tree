@@ -1611,3 +1611,91 @@ body.gesture-active .sound-toggle {
     transform: translate3d(var(--drift, 0px), 118vh, 0) rotate(var(--spin, 180deg));
   }
 }
+
+.shake-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(92vw, 430px);
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(248, 212, 123, 0.32);
+  border-radius: 18px;
+  background: rgba(11, 8, 18, 0.92);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  color: #fff7ea;
+  backdrop-filter: blur(14px);
+}
+
+.shake-prompt-icon {
+  flex: none;
+  color: #ffffff;
+  font-size: 26px;
+  line-height: 1;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+}
+
+.shake-prompt-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.shake-prompt-title {
+  color: #ffe9bd;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.shake-prompt-desc {
+  color: rgba(255, 241, 225, 0.68);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.shake-prompt-enable {
+  flex: none;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffe7b3, #f2bb65);
+  color: #2a1606;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shake-prompt-enable:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.shake-prompt-close {
+  flex: none;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 240, 220, 0.55);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (max-width: 520px) {
+  .shake-prompt {
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .shake-prompt-desc {
+    font-size: 11px;
+  }
+}
