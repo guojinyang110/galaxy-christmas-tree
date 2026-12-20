@@ -58,8 +58,8 @@
 ## 个人定制（本副本新增）
 
 - 公开的固定祝福可写入 `public/default-share.json`，页面会在没有 `?s=` 参数时自动加载，访客以只读分享模式查看。
-- 隐私模式：先用 `scripts/prepare-private-photos.py` 处理照片（WebP，最长边 900px），再用 `scripts/encrypt-private-share.mjs` 生成 `public/private-share.json`。照片与祝福文字以 AES-GCM 密文保存，必须同时提供「专属链接中的密钥（`#k=...`）」与访问密码才能解密；公开仓库与站点中不含明文内容。增加 `--link-key-file .private-build/link-key.txt` 可在更新内容时复用原链接密钥。
-- `index.html` 中的 `<meta name="galaxy-private-tree" content="1">` 开启加密门禁：密码框会先显示，较大的加密内容包在后台加载；移除该 meta 则回到普通模式。加密包使用 HTTP 协商缓存，内容未变时不会重复下载整包照片。
+- 隐私模式：先用 `scripts/prepare-private-photos.py` 处理照片（WebP，最长边 900px），再用 `scripts/encrypt-private-share.mjs` 生成两个文件：很小的文字包 `public/private-text.json` 和照片包 `public/private-share.json`。照片与祝福文字以 AES-GCM 密文保存，必须同时提供「专属链接中的密钥（`#k=...`）」与访问密码才能解密；公开仓库与站点中不含明文内容。增加 `--link-key-file .private-build/link-key.txt` 可在更新内容时复用原链接密钥。
+- `index.html` 中的 `<meta name="galaxy-private-tree" content="1">` 开启加密门禁：输入密码后先解密文字包并立即点亮圣诞树，照片包在后台加载后再补进照片墙；移除该 meta 则回到普通模式。两个加密包都使用 HTTP 协商缓存，内容未变时不会重复下载。
 - 访问 `?edit=1` 可跳过内置祝福，进入原版编辑/分享模式。原版云端分享后端沿用上游配置，如需改成自己的 Supabase，请同步修改 `src/config/supabase.js` 并按 `supabase/README.md` 部署。
 - 构建前会自动准备 MediaPipe 手势资源（`scripts/prepare-mediapipe.mjs`），因此仓库不再提交约 40MB 的模型与 wasm 文件。
 - 本副本还增加了加密门禁：没有专属链接密钥时页面只显示提示，密码错误会停留在门禁页面。

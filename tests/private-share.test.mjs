@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import {
   decryptPrivatePayload,
+  openPrivatePhotos,
   openPrivateTree,
   parsePrivatePayload,
   parsePrivateLinkKey,
@@ -117,6 +118,27 @@ test('openPrivateTree builds a baked snapshot with object URLs', async () => {
   assert.equal(snapshot.photos.length, 2);
   assert.equal(snapshot.photos[0].id, 'photo-1');
   assert.match(snapshot.photos[0].url, /^blob:test\/1\/image\/jpeg\/3$/);
+});
+
+test('openPrivatePhotos returns blob URLs from a photo envelope', async () => {
+  const { envelope, linkKey } = await makeFixture();
+  const urls = [];
+  const photos = await openPrivatePhotos({
+    envelope,
+    password: 'test-password',
+    linkKey,
+    subtle,
+    createObjectURL: (blob) => {
+      const url = `blob:test/${urls.length + 1}/${blob.type}/${blob.size}`;
+      urls.push(url);
+      return url;
+    },
+  });
+  assert.equal(photos.length, 2);
+  assert.equal(photos[0].id, 'photo-1');
+  assert.equal(photos[1].id, 'photo-2');
+  assert.match(photos[0].url, /^blob:test\/1\/image\/jpeg\/3$/);
+  assert.match(photos[1].url, /^blob:test\/2\/image\/jpeg\/4$/);
 });
 
 test('payload parsing rejects truncated or wrong-format content', async () => {

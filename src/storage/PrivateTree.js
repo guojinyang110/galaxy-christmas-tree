@@ -140,6 +140,13 @@ export function parsePrivatePayload(buffer) {
   return { manifest, photos };
 }
 
+function createPhotoUrls(photos, createObjectURL) {
+  return photos.map((photo) => ({
+    id: photo.id,
+    url: createObjectURL(new Blob([photo.bytes], { type: photo.type })),
+  }));
+}
+
 export async function openPrivateTree({
   envelope,
   password,
@@ -153,11 +160,19 @@ export async function openPrivateTree({
     greeting: manifest.greeting || 'Merry Christmas',
     blessing: manifest.blessing,
     themeId: manifest.themeId || 'pinkGold',
-    photos: photos.map((photo) => ({
-      id: photo.id,
-      url: createObjectURL(new Blob([photo.bytes], { type: photo.type })),
-    })),
+    photos: createPhotoUrls(photos, createObjectURL),
     baked: true,
     private: true,
   };
+}
+
+export async function openPrivatePhotos({
+  envelope,
+  password,
+  linkKey,
+  subtle = globalThis.crypto?.subtle,
+  createObjectURL = (blob) => URL.createObjectURL(blob),
+}) {
+  const { photos } = await decryptPrivatePayload({ envelope, password, linkKey, subtle });
+  return createPhotoUrls(photos, createObjectURL);
 }

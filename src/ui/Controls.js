@@ -602,7 +602,9 @@ export class Controls {
     if (!count) {
       const empty = document.createElement('div');
       empty.className = 'photo-empty';
-      empty.textContent = '暂无挂件照片，点击「上传照片」即可添加到圣诞树。';
+      empty.textContent = this.shared
+        ? '照片正在加载…'
+        : '暂无挂件照片，点击「上传照片」即可添加到圣诞树。';
       this.photoGrid.appendChild(empty);
       return;
     }
@@ -644,6 +646,14 @@ export class Controls {
       if (!this.shared) card.appendChild(del);
       this.photoGrid.appendChild(card);
     }
+  }
+
+  addSharedPhotos(photos) {
+    if (!this.shared || !Array.isArray(photos) || photos.length === 0) return;
+    for (const photo of photos) {
+      this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
+    }
+    this.refreshPhotoUI();
   }
 
   openPhotoModal() {

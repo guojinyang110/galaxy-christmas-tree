@@ -6,7 +6,7 @@ import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
-import { openPrivateTree, parsePrivateLinkKey } from './storage/PrivateTree.js';
+import { openPrivatePhotos, openPrivateTree, parsePrivateLinkKey } from './storage/PrivateTree.js';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
@@ -93,11 +93,11 @@ function hideGate() {
   gatePasswordResolver = null;
 }
 
-async function fetchPrivateEnvelope() {
+async function fetchPrivateEnvelope(path) {
   let response;
   try {
     // 使用协商缓存：内容没变时 GitHub Pages 会返回 304，避免每次重新下载整包照片。
-    response = await fetch('./private-share.json', { cache: 'no-cache' });
+    response = await fetch(path, { cache: 'no-cache' });
   } catch {
     throw new Error('网络连接失败，请刷新页面后重试');
   }
@@ -122,25 +122,44 @@ async function readPrivateTreeShare() {
     return { tree: null };
   }
 
-  // 先把密码输入框亮出来，同时在后台下载加密包，避免用户对着空页面等待大文件。
-  const envelopePromise = fetchPrivateEnvelope();
-  envelopePromise.catch(() => {});
+  // 文字包很小，先取它；照片包留到文字包到达后再后台预取，
+  // 这样输入密码后不用等整包照片下载完就能点亮圣诞树。
+  const textEnvelopePromise = fetchPrivateEnvelope('./private-text.json');
+  textEnvelopePromise.catch(() => {});
+  let photoEnvelopePromise = null;
+  const getPhotoEnvelope = () => {
+    if (!photoEnvelopePromise) {
+      photoEnvelopePromise = fetchPrivateEnvelope('./private-share.json');
+      photoEnvelopePromise.catch(() => {});
+    }
+    return photoEnvelopePromise;
+  };
+  textEnvelopePromise.then(() => {
+    getPhotoEnvelope();
+  }, () => {});
+
   let passwordMessage = '';
   for (;;) {
     const password = await askPassword(passwordMessage);
     gateStatus.textContent = '正在解锁…';
     gateDesc.textContent = '';
-    let envelope;
+    let textEnvelope;
     try {
-      envelope = await envelopePromise;
+      textEnvelope = await textEnvelopePromise;
     } catch (error) {
       hideGate();
       throw error;
     }
     try {
-      const tree = await openPrivateTree({ envelope, password, linkKey });
+      const tree = await openPrivateTree({ envelope: textEnvelope, password, linkKey });
       hideGate();
-      return { tree };
+      return {
+        tree,
+        loadPhotos: async () => {
+          const photoEnvelope = await getPhotoEnvelope();
+          return openPrivatePhotos({ envelope: photoEnvelope, password, linkKey });
+        },
+      };
     } catch (error) {
       if (error?.name === 'OperationError') {
         passwordMessage = '密码不正确，请再试一次';
@@ -170,10 +189,14 @@ async function resolveInitialTree() {
   if (privateTreeMode) {
     try {
       const result = await readPrivateTreeShare();
-      return { proceed: Boolean(result.tree), tree: result.tree || null };
+      return {
+        proceed: Boolean(result.tree),
+        tree: result.tree || null,
+        loadPhotos: result.loadPhotos || null,
+      };
     } catch (error) {
       showFatalError(error?.message || '读取专属内容失败');
-      return { proceed: false, tree: null };
+      return { proceed: false, tree: null, loadPhotos: null };
     }
   }
   return { proceed: true, tree: await readDefaultTreeShare() };
@@ -324,13 +347,22 @@ async function start() {
     mode: experience.mode,
     theme: experience.targetTheme.name,
   });
+  return controls;
 }
 
 async function bootstrap() {
-  const { proceed, tree } = await resolveInitialTree();
+  const { proceed, tree, loadPhotos } = await resolveInitialTree();
   if (!proceed) return;
   sharedTree = tree;
-  await start();
+  const controls = await start();
+  if (loadPhotos) {
+    loadPhotos().then((photos) => {
+      sharedTree.photos = photos;
+      controls.addSharedPhotos(photos);
+    }).catch((error) => {
+      console.warn('专属照片加载失败', error);
+    });
+  }
 }
 
 bootstrap().catch((err) => {
