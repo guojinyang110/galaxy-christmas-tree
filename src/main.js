@@ -122,8 +122,8 @@ async function readPrivateTreeShare() {
     return { tree: null };
   }
 
-  // 文字包很小，先取它；照片包留到文字包到达后再后台预取，
-  // 这样输入密码后不用等整包照片下载完就能点亮圣诞树。
+  // 文字包很小，先取它；照片包在文字包到达后开始预取。
+  // 密码通过后仍要等照片包加载并解密完成再点亮圣诞树，确保进入时照片已经齐全。
   const textEnvelopePromise = fetchPrivateEnvelope('./private-text.json');
   textEnvelopePromise.catch(() => {});
   let photoEnvelopePromise = null;
@@ -150,28 +150,9 @@ async function readPrivateTreeShare() {
       hideGate();
       throw error;
     }
+    let tree;
     try {
-      const tree = await openPrivateTree({ envelope: textEnvelope, password, linkKey });
-      hideGate();
-      return {
-        tree,
-        loadPhotos: async () => {
-          let lastError;
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              const photoEnvelope = await getPhotoEnvelope();
-              return await openPrivatePhotos({ envelope: photoEnvelope, password, linkKey });
-            } catch (error) {
-              lastError = error;
-              photoEnvelopePromise = null;
-              if (attempt < 2) {
-                await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
-              }
-            }
-          }
-          throw lastError;
-        },
-      };
+      tree = await openPrivateTree({ envelope: textEnvelope, password, linkKey });
     } catch (error) {
       if (error?.name === 'OperationError') {
         passwordMessage = '密码不正确，请再试一次';
@@ -180,6 +161,34 @@ async function readPrivateTreeShare() {
       hideGate();
       throw new Error('专属内容读取失败，请刷新页面后重试');
     }
+
+    let photos;
+    let photoError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      gateStatus.textContent = attempt === 0
+        ? '正在加载照片，马上点亮圣诞树…'
+        : '照片加载失败，正在重试…';
+      try {
+        const photoEnvelope = await getPhotoEnvelope();
+        photos = await openPrivatePhotos({ envelope: photoEnvelope, password, linkKey });
+        photoError = null;
+        break;
+      } catch (error) {
+        photoError = error;
+        photoEnvelopePromise = null;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+        }
+      }
+    }
+    if (photoError) {
+      console.warn('专属照片加载失败', photoError);
+      passwordMessage = '照片加载失败，请再试一次';
+      continue;
+    }
+    tree.photos = photos;
+    hideGate();
+    return { tree };
   }
 }
 
@@ -201,14 +210,10 @@ async function resolveInitialTree() {
   if (privateTreeMode) {
     try {
       const result = await readPrivateTreeShare();
-      return {
-        proceed: Boolean(result.tree),
-        tree: result.tree || null,
-        loadPhotos: result.loadPhotos || null,
-      };
+      return { proceed: Boolean(result.tree), tree: result.tree || null };
     } catch (error) {
       showFatalError(error?.message || '读取专属内容失败');
-      return { proceed: false, tree: null, loadPhotos: null };
+      return { proceed: false, tree: null };
     }
   }
   return { proceed: true, tree: await readDefaultTreeShare() };
@@ -363,19 +368,10 @@ async function start() {
 }
 
 async function bootstrap() {
-  const { proceed, tree, loadPhotos } = await resolveInitialTree();
+  const { proceed, tree } = await resolveInitialTree();
   if (!proceed) return;
   sharedTree = tree;
-  const controls = await start();
-  if (loadPhotos) {
-    loadPhotos().then((photos) => {
-      sharedTree.photos = photos;
-      controls.addSharedPhotos(photos);
-    }).catch((error) => {
-      console.warn('专属照片加载失败', error);
-      controls._showToast?.('照片加载失败，请刷新页面重试', 4200);
-    });
-  }
+  await start();
 }
 
 bootstrap().catch((err) => {
