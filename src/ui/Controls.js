@@ -129,8 +129,13 @@ export class Controls {
       this.poetryLetter.removeAttribute('title');
       document.getElementById('photo-edit-actions').classList.add('hidden');
       const makeTree = document.getElementById('make-own-tree');
-      makeTree.href = treeShareUrl();
-      makeTree.classList.remove('hidden');
+      if (sharedTree.baked) {
+        // 这是站点内置的固定祝福，不需要“制作我的圣诞树”入口
+        makeTree.classList.add('hidden');
+      } else {
+        makeTree.href = treeShareUrl();
+        makeTree.classList.remove('hidden');
+      }
       for (const photo of sharedTree.photos) {
         this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
       }

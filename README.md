@@ -55,6 +55,12 @@
 | `N` | 切换内置圣诞曲目 |
 | `R` / `F` / `H` | 重置视角 / 切换全屏 / 收起或展开工具栏 |
 
+## 个人定制（本副本新增）
+
+- 祝福文字、主题和照片可写入 `public/default-share.json`，页面会在没有 `?s=` 参数时自动加载，访客以只读分享模式查看。
+- 访问 `?edit=1` 可跳过内置祝福，进入原版编辑/分享模式。原版云端分享后端沿用上游配置，如需改成自己的 Supabase，请同步修改 `src/config/supabase.js` 并按 `supabase/README.md` 部署。
+- 构建前会自动准备 MediaPipe 手势资源（`scripts/prepare-mediapipe.mjs`），因此仓库不再提交约 40MB 的模型与 wasm 文件。
+
 ## 本地开发
 
 ```bash

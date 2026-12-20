@@ -11,41 +11,64 @@ const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
 const errorTitle = document.getElementById('webgl-error-title');
 const errorText = document.getElementById('webgl-error-text');
-const sharedId = new URL(location.href).searchParams.get('s');
+const params = new URL(location.href).searchParams;
+const sharedId = params.get('s');
+const editMode = params.get('edit') === '1';
 let sharedTree;
+
+async function readDefaultTreeShare() {
+  try {
+    const response = await fetch('./default-share.json', { cache: 'no-store' });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data || typeof data !== 'object') return null;
+    if (!Array.isArray(data.photos) || data.photos.some((photo) => !photo || typeof photo.url !== 'string')) {
+      return null;
+    }
+    if (data.blessing && data.blessing.lines && (
+      !Array.isArray(data.blessing.lines) ||
+      data.blessing.lines.some((line) => typeof line !== 'string')
+    )) {
+      return null;
+    }
+    return { ...data, baked: true };
+  } catch {
+    return null;
+  }
+}
 
 function showFatalError(msg) {
   errorText.textContent = msg;
   errorOverlay.classList.remove('hidden');
-  if (sharedId === null) return;
+  if (!sharedTree) return;
 
   const fallback = document.getElementById('share-fallback');
   fallback.classList.remove('hidden');
-  const makeTree = document.createElement('a');
-  makeTree.href = treeShareUrl();
-  makeTree.className = 'tool-btn';
-  makeTree.textContent = '制作我的圣诞树';
-  errorTitle.textContent = sharedTree?.greeting || '无法打开圣诞树分享';
+  errorTitle.textContent = sharedTree.greeting || '无法打开圣诞树分享';
   fallback.replaceChildren();
-  if (sharedTree) {
-    const blessing = document.createElement('p');
-    blessing.textContent = [sharedTree.blessing?.to, ...(sharedTree.blessing?.lines || [])].filter(Boolean).join('\n');
-    const grid = document.createElement('div');
-    grid.className = 'photo-grid';
-    for (const photo of sharedTree.photos) {
-      const original = document.createElement('a');
-      original.className = 'photo-thumb-card';
-      original.href = photo.url;
-      const img = document.createElement('img');
-      img.src = photo.url;
-      img.alt = '查看分享照片';
-      img.loading = 'lazy';
-      original.append(img);
-      grid.append(original);
-    }
-    fallback.append(blessing, grid);
+  const blessing = document.createElement('p');
+  blessing.textContent = [sharedTree.blessing?.to, ...(sharedTree.blessing?.lines || [])].filter(Boolean).join('\n');
+  const grid = document.createElement('div');
+  grid.className = 'photo-grid';
+  for (const photo of sharedTree.photos || []) {
+    const original = document.createElement('a');
+    original.className = 'photo-thumb-card';
+    original.href = photo.url;
+    const img = document.createElement('img');
+    img.src = photo.url;
+    img.alt = '查看分享照片';
+    img.loading = 'lazy';
+    original.append(img);
+    grid.append(original);
   }
-  fallback.append(makeTree);
+  fallback.append(blessing, grid);
+  if (!sharedTree.baked) {
+    const makeTree = document.createElement('a');
+    makeTree.href = treeShareUrl();
+    makeTree.className = 'tool-btn';
+    makeTree.textContent = '制作我的圣诞树';
+    fallback.append(makeTree);
+  }
 }
 
 async function start() {
@@ -71,6 +94,9 @@ async function start() {
     errorOverlay.classList.remove('hidden');
     sharedTree = await readTreeShare(sharedId);
     errorOverlay.classList.add('hidden');
+  } else if (!editMode) {
+    // 静态部署时，可直接把定制好的祝福/照片写入 ./default-share.json
+    sharedTree = await readDefaultTreeShare();
   }
   let controls = null;
   let landscape;
