@@ -15,6 +15,7 @@ const errorText = document.getElementById('webgl-error-text');
 const params = new URL(location.href).searchParams;
 const sharedId = params.get('s');
 const editMode = params.get('edit') === '1';
+const privateTreeMode = document.querySelector('meta[name="galaxy-private-tree"]')?.content === '1';
 let sharedTree;
 
 async function readDefaultTreeShare() {
@@ -92,48 +93,56 @@ function hideGate() {
   gatePasswordResolver = null;
 }
 
-async function readPrivateTreeShare() {
+async function fetchPrivateEnvelope() {
   let response;
   try {
-    response = await fetch('./private-share.json', { cache: 'no-store' });
+    // 使用协商缓存：内容没变时 GitHub Pages 会返回 304，避免每次重新下载整包照片。
+    response = await fetch('./private-share.json', { cache: 'no-cache' });
   } catch {
     throw new Error('网络连接失败，请刷新页面后重试');
   }
   if (!response.ok) {
-    if (response.status === 404) return { present: false };
     throw new Error('读取专属内容失败，请刷新页面后重试');
   }
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.includes('json')) return { present: false };
   const envelope = await response.json().catch(() => null);
   if (!envelope) throw new Error('专属内容读取失败，请刷新页面后重试');
+  return envelope;
+}
 
+async function readPrivateTreeShare() {
   let linkKey;
   try {
     linkKey = parsePrivateLinkKey(location.hash);
   } catch {
     showGateNeedLink('这个专属链接已经失效，请向分享者重新获取。');
-    return { present: true, gated: true };
+    return { tree: null };
   }
   if (!linkKey) {
     showGateNeedLink();
-    return { present: true, gated: true };
+    return { tree: null };
   }
 
+  // 先把密码输入框亮出来，同时在后台下载加密包，避免用户对着空页面等待大文件。
+  const envelopePromise = fetchPrivateEnvelope();
+  envelopePromise.catch(() => {});
   let passwordMessage = '';
   for (;;) {
     const password = await askPassword(passwordMessage);
     gateStatus.textContent = '正在解锁…';
     gateDesc.textContent = '';
+    let envelope;
+    try {
+      envelope = await envelopePromise;
+    } catch (error) {
+      hideGate();
+      throw error;
+    }
     try {
       const tree = await openPrivateTree({ envelope, password, linkKey });
       hideGate();
-      return { present: true, tree };
+      return { tree };
     } catch (error) {
       if (error?.name === 'OperationError') {
-        gatePassword.disabled = false;
-        gateSubmit.disabled = false;
-        gateBusy = false;
         passwordMessage = '密码不正确，请再试一次';
         continue;
       }
@@ -158,16 +167,16 @@ async function resolveInitialTree() {
     }
   }
   if (editMode) return { proceed: true, tree: null };
-  try {
-    const privateResult = await readPrivateTreeShare();
-    if (privateResult.present) {
-      return { proceed: Boolean(privateResult.tree), tree: privateResult.tree || null };
+  if (privateTreeMode) {
+    try {
+      const result = await readPrivateTreeShare();
+      return { proceed: Boolean(result.tree), tree: result.tree || null };
+    } catch (error) {
+      showFatalError(error?.message || '读取专属内容失败');
+      return { proceed: false, tree: null };
     }
-    return { proceed: true, tree: await readDefaultTreeShare() };
-  } catch (error) {
-    showFatalError(error?.message || '读取专属内容失败');
-    return { proceed: false, tree: null };
   }
+  return { proceed: true, tree: await readDefaultTreeShare() };
 }
 
 function showFatalError(msg) {

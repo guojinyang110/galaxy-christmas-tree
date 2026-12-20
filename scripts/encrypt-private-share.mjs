@@ -53,19 +53,21 @@ if (!Array.isArray(content.blessing.lines)) fail('content.blessing.lines 必须�
 
 const photoFiles = fs
   .readdirSync(photosDir)
-  .filter((name) => /\.(jpe?g)$/i.test(name))
+  .filter((name) => /\.(jpe?g|webp)$/i.test(name))
   .sort();
 if (photoFiles.length === 0) fail('没有找到处理后的照片');
 if (photoFiles.length > 25) fail('照片数量超过 25 张');
 
 const photoBuffers = [];
 const photoManifest = [];
+const photoTypes = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 for (const [index, name] of photoFiles.entries()) {
   const bytes = fs.readFileSync(path.join(photosDir, name));
+  const ext = path.extname(name).toLowerCase();
   photoBuffers.push(bytes);
   photoManifest.push({
     id: `photo-${index + 1}`,
-    type: 'image/jpeg',
+    type: photoTypes[ext] || 'image/jpeg',
     bytes: bytes.byteLength,
   });
 }

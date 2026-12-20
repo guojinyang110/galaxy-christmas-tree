@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""把原始照片处理成适合网页挂件的大小（长边 900px、JPEG、单张不超过 300KB）。
+"""把原始照片处理成适合网页挂件的大小（长边 900px、WebP、单张不超过 300KB）。
 
 用法：
     python scripts/prepare-private-photos.py <原始照片目录> <构建输出目录>
 
 输出：
-    <构建输出目录>/photos/01.jpg ...（按文件名排序）
+    <构建输出目录>/photos/01.webp ...（按文件名排序）
 """
 import io
 import os
@@ -29,11 +29,11 @@ def convert_to_rgb(image):
     return image.convert("RGB")
 
 
-def encode_jpeg(image):
-    quality = 82
+def encode_webp(image):
+    quality = 80
     while True:
         buffer = io.BytesIO()
-        image.save(buffer, "JPEG", quality=quality, optimize=True, progressive=True)
+        image.save(buffer, "WEBP", quality=quality, method=6)
         data = buffer.getvalue()
         if len(data) <= MAX_BYTES or quality <= 45:
             return data
@@ -64,7 +64,7 @@ def main():
         sys.exit(1)
 
     for old in os.listdir(photo_dir):
-        if old.lower().endswith((".jpg", ".jpeg")):
+        if old.lower().endswith((".jpg", ".jpeg", ".webp")):
             os.remove(os.path.join(photo_dir, old))
 
     total = 0
@@ -74,12 +74,12 @@ def main():
             image = ImageOps.exif_transpose(image)
             image = convert_to_rgb(image)
             image.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
-            data = encode_jpeg(image)
-        target = os.path.join(photo_dir, f"{index:02d}.jpg")
+            data = encode_webp(image)
+        target = os.path.join(photo_dir, f"{index:02d}.webp")
         with open(target, "wb") as handle:
             handle.write(data)
         total += len(data)
-        print(f"{index:02d}.jpg <- {name} ({image.width}x{image.height}, {len(data) // 1024}KB)")
+        print(f"{index:02d}.webp <- {name} ({image.width}x{image.height}, {len(data) // 1024}KB)")
 
     print(f"完成：{len(names)} 张照片，合计 {total // 1024}KB")
 
