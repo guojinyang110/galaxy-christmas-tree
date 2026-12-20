@@ -14,6 +14,18 @@ const GREETING_STORAGE_KEY = 'galaxy_tree_greeting';
 const BLESSING_STORAGE_KEY = 'galaxy_tree_blessing';
 const DEFAULT_GREETING = 'Merry Christmas';
 
+// 开场祝福语的逐字速度与停留时长（毫秒）
+export const INTRO_POETRY_TIMING = {
+  initialDelay: 120,
+  toCharMs: 64,
+  toGapMs: 260,
+  lineCharMs: 72,
+  lineGapMs: 220,
+  emptyLineMs: 160,
+  holdMs: 6000,
+  fadeMs: 3000,
+};
+
 const DEFAULT_BLESSING = {
   to: 'TO: 亲爱的你',
   lines: [
@@ -340,7 +352,8 @@ export class Controls {
     const cursor = document.createElement('span');
     cursor.className = 'typing-cursor';
 
-    let t = 80;
+    const timing = INTRO_POETRY_TIMING;
+    let t = timing.initialDelay;
     let lastCharacterAt = t;
     const toChars = Array.from(this.blessing.to || '');
     if (toChars.length) {
@@ -349,10 +362,10 @@ export class Controls {
           this.poetryToEl.textContent = toChars.slice(0, i + 1).join('');
           this.poetryToEl.appendChild(cursor);
         }, t);
-        t += 36;
+        t += timing.toCharMs;
       });
-      lastCharacterAt = t - 36;
-      t += 160;
+      lastCharacterAt = t - timing.toCharMs;
+      t += timing.toGapMs;
     }
 
     (this.blessing.lines || []).forEach((lineText) => {
@@ -362,7 +375,7 @@ export class Controls {
 
       const chars = Array.from(lineText);
       if (!chars.length) {
-        t += 90;
+        t += timing.emptyLineMs;
         return;
       }
       chars.forEach((_, ci) => {
@@ -370,13 +383,13 @@ export class Controls {
           lineDiv.textContent = chars.slice(0, ci + 1).join('');
           lineDiv.appendChild(cursor);
         }, t);
-        t += 38;
+        t += timing.lineCharMs;
       });
-      lastCharacterAt = t - 38;
-      t += 120;
+      lastCharacterAt = t - timing.lineCharMs;
+      t += timing.lineGapMs;
     });
 
-    // 最后一个字出现后淡出 3 秒，再检查是否有内容可播放。
+    // 最后一个字出现后先停留 6 秒，再淡出 3 秒，然后检查是否有内容可播放。
     schedule(() => {
       cursor.remove();
       this.introPoetry.classList.add('is-fading');
@@ -396,8 +409,8 @@ export class Controls {
           if (this.experience.mode === 'TREE') this.experience.startPhotoFireworks();
           this._setOpeningPlaying(false);
         });
-      }, 3000);
-    }, lastCharacterAt);
+      }, timing.fadeMs);
+    }, lastCharacterAt + timing.holdMs);
   }
 
   _initGreeting() {

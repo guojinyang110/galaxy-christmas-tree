@@ -1,8 +1,37 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BlessingFinale } from '../src/ui/BlessingFinale.js';
-import { Controls } from '../src/ui/Controls.js';
+import { Controls, INTRO_POETRY_TIMING } from '../src/ui/Controls.js';
 import { sanitizeManifest } from '../supabase/functions/tree-share/validation.mjs';
+
+const TIMING = INTRO_POETRY_TIMING;
+
+function lastCharacterAtMs({ to = '', lines = [] } = {}) {
+  let t = TIMING.initialDelay;
+  let last = t;
+  if (to) {
+    t += Array.from(to).length * TIMING.toCharMs;
+    last = t - TIMING.toCharMs;
+    t += TIMING.toGapMs;
+  }
+  for (const line of lines) {
+    const chars = Array.from(line);
+    if (!chars.length) {
+      t += TIMING.emptyLineMs;
+      continue;
+    }
+    for (let i = 0; i < chars.length; i++) {
+      last = t;
+      t += TIMING.lineCharMs;
+    }
+    t += TIMING.lineGapMs;
+  }
+  return last;
+}
+
+function openingFadeAt(blessing) {
+  return lastCharacterAtMs(blessing) + TIMING.holdMs;
+}
 
 test('keeps optional firework text in shared blessings and bounds both fields', () => {
   const shareId = '12345678-1234-4123-8123-123456789abc';
@@ -122,20 +151,31 @@ function mockOpening(t) {
   });
 }
 
-test('fades the blessing for three seconds after the last character before starting fireworks', async (t) => {
+test('types the blessing slowly, holds it, then fades for three seconds before starting fireworks', async (t) => {
   const controls = mockOpening(t);
   await controls.playIntroPoetry();
 
   const line = controls.poetryLinesEl.children[0];
   const startedFading = () => controls.introPoetry.classList.add.mock.calls
     .some((call) => call.arguments[0] === 'is-fading');
-  t.mock.timers.tick(313);
+  const firstLineAt = TIMING.initialDelay + Array.from(controls.blessing.to).length * TIMING.toCharMs + TIMING.toGapMs;
+  t.mock.timers.tick(firstLineAt - 1);
+  assert.equal(line.textContent, '');
+  t.mock.timers.tick(1);
   assert.equal(line.textContent, '祝');
-  assert.equal(startedFading(), false);
+  t.mock.timers.tick(TIMING.lineCharMs - 1);
+  assert.equal(line.textContent, '祝');
   t.mock.timers.tick(1);
   assert.equal(line.textContent, '祝福');
+
+  const now = firstLineAt + TIMING.lineCharMs;
+  const fadeAt = openingFadeAt(controls.blessing);
+  assert.equal(startedFading(), false);
+  t.mock.timers.tick(fadeAt - now - 1);
+  assert.equal(startedFading(), false);
+  t.mock.timers.tick(1);
   assert.equal(startedFading(), true);
-  t.mock.timers.tick(2999);
+  t.mock.timers.tick(TIMING.fadeMs - 1);
   assert.equal(controls.finale.play.mock.callCount(), 0);
   t.mock.timers.tick(1);
   assert.equal(controls.finale.play.mock.callCount(), 1);
@@ -154,7 +194,10 @@ test('keeps the default opening blessing and skips automatic fireworks on an emp
   await controls.playIntroPoetry();
   t.mock.timers.tick(3000);
   assert.ok(controls.poetryLinesEl.children[0].textContent.length > 0);
-  t.mock.timers.tick(3000);
+  const fadeAt = openingFadeAt(controls.blessing);
+  t.mock.timers.tick(fadeAt - 3000);
+  t.mock.timers.tick(TIMING.fadeMs);
+  await Promise.resolve();
   await Promise.resolve();
   assert.equal(controls.finale.play.mock.callCount(), 0);
   assert.deepEqual(playback, [true, false]);
@@ -175,8 +218,10 @@ test('automatic fireworks still play with a saved signer, firework text, or uplo
   const controls = mockOpening(t);
   const playOpening = async () => {
     await controls.playIntroPoetry();
-    t.mock.timers.tick(3000);
-    t.mock.timers.tick(3000);
+    t.mock.timers.tick(openingFadeAt(controls.blessing));
+    t.mock.timers.tick(TIMING.fadeMs);
+    await Promise.resolve();
+    await Promise.resolve();
   };
   for (const field of ['sender', 'fireworkText']) {
     controls.blessing = { ...controls._loadBlessing(), [field]: '小雪' };
