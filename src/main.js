@@ -156,8 +156,20 @@ async function readPrivateTreeShare() {
       return {
         tree,
         loadPhotos: async () => {
-          const photoEnvelope = await getPhotoEnvelope();
-          return openPrivatePhotos({ envelope: photoEnvelope, password, linkKey });
+          let lastError;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const photoEnvelope = await getPhotoEnvelope();
+              return await openPrivatePhotos({ envelope: photoEnvelope, password, linkKey });
+            } catch (error) {
+              lastError = error;
+              photoEnvelopePromise = null;
+              if (attempt < 2) {
+                await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+              }
+            }
+          }
+          throw lastError;
         },
       };
     } catch (error) {
@@ -361,6 +373,7 @@ async function bootstrap() {
       controls.addSharedPhotos(photos);
     }).catch((error) => {
       console.warn('专属照片加载失败', error);
+      controls._showToast?.('照片加载失败，请刷新页面重试', 4200);
     });
   }
 }
