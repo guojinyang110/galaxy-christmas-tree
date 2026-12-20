@@ -6,6 +6,7 @@ import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
+import { openPrivateTree, parsePrivateLinkKey } from './storage/PrivateTree.js';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
@@ -34,6 +35,138 @@ async function readDefaultTreeShare() {
     return { ...data, baked: true };
   } catch {
     return null;
+  }
+}
+
+const gate = document.getElementById('private-gate');
+const gateForm = document.getElementById('private-gate-form');
+const gatePassword = document.getElementById('private-gate-password');
+const gateSubmit = document.getElementById('private-gate-submit');
+const gateDesc = document.getElementById('private-gate-desc');
+const gateStatus = document.getElementById('private-gate-status');
+let gatePasswordResolver = null;
+let gateBusy = false;
+
+gateForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (gateBusy || !gatePasswordResolver) return;
+  const password = gatePassword.value;
+  if (!password) {
+    gateStatus.textContent = '请输入访问密码';
+    gatePassword.focus();
+    return;
+  }
+  const resolve = gatePasswordResolver;
+  gatePasswordResolver = null;
+  gateBusy = true;
+  gatePassword.value = '';
+  gatePassword.disabled = true;
+  gateSubmit.disabled = true;
+  resolve(password);
+});
+
+function showGateNeedLink(message) {
+  gate.classList.remove('hidden');
+  gateForm.classList.add('hidden');
+  gateDesc.textContent = '请使用分享者发给你的专属链接或二维码打开这棵圣诞树。';
+  gateStatus.textContent = message || '';
+}
+
+function askPassword(message = '') {
+  return new Promise((resolve) => {
+    gatePasswordResolver = resolve;
+    gateBusy = false;
+    gate.classList.remove('hidden');
+    gateForm.classList.remove('hidden');
+    gateDesc.textContent = '请输入分享者给你的访问密码';
+    gateStatus.textContent = message;
+    gatePassword.value = '';
+    gatePassword.disabled = false;
+    gateSubmit.disabled = false;
+    requestAnimationFrame(() => gatePassword.focus());
+  });
+}
+
+function hideGate() {
+  gate.classList.add('hidden');
+  gatePasswordResolver = null;
+}
+
+async function readPrivateTreeShare() {
+  let response;
+  try {
+    response = await fetch('./private-share.json', { cache: 'no-store' });
+  } catch {
+    throw new Error('网络连接失败，请刷新页面后重试');
+  }
+  if (!response.ok) {
+    if (response.status === 404) return { present: false };
+    throw new Error('读取专属内容失败，请刷新页面后重试');
+  }
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('json')) return { present: false };
+  const envelope = await response.json().catch(() => null);
+  if (!envelope) throw new Error('专属内容读取失败，请刷新页面后重试');
+
+  let linkKey;
+  try {
+    linkKey = parsePrivateLinkKey(location.hash);
+  } catch {
+    showGateNeedLink('这个专属链接已经失效，请向分享者重新获取。');
+    return { present: true, gated: true };
+  }
+  if (!linkKey) {
+    showGateNeedLink();
+    return { present: true, gated: true };
+  }
+
+  let passwordMessage = '';
+  for (;;) {
+    const password = await askPassword(passwordMessage);
+    gateStatus.textContent = '正在解锁…';
+    gateDesc.textContent = '';
+    try {
+      const tree = await openPrivateTree({ envelope, password, linkKey });
+      hideGate();
+      return { present: true, tree };
+    } catch (error) {
+      if (error?.name === 'OperationError') {
+        gatePassword.disabled = false;
+        gateSubmit.disabled = false;
+        gateBusy = false;
+        passwordMessage = '密码不正确，请再试一次';
+        continue;
+      }
+      hideGate();
+      throw new Error('专属内容读取失败，请刷新页面后重试');
+    }
+  }
+}
+
+async function resolveInitialTree() {
+  if (sharedId !== null) {
+    errorTitle.textContent = '正在打开圣诞树分享';
+    errorText.textContent = '正在读取照片和祝福…';
+    errorOverlay.classList.remove('hidden');
+    try {
+      const tree = await readTreeShare(sharedId);
+      errorOverlay.classList.add('hidden');
+      return { proceed: true, tree };
+    } catch (error) {
+      showFatalError(error?.message || '无法打开圣诞树分享');
+      return { proceed: false, tree: null };
+    }
+  }
+  if (editMode) return { proceed: true, tree: null };
+  try {
+    const privateResult = await readPrivateTreeShare();
+    if (privateResult.present) {
+      return { proceed: Boolean(privateResult.tree), tree: privateResult.tree || null };
+    }
+    return { proceed: true, tree: await readDefaultTreeShare() };
+  } catch (error) {
+    showFatalError(error?.message || '读取专属内容失败');
+    return { proceed: false, tree: null };
   }
 }
 
@@ -88,16 +221,6 @@ async function start() {
   }
   document.addEventListener('visibilitychange', () => sound.setPageHidden(document.hidden));
 
-  if (sharedId !== null) {
-    errorTitle.textContent = '正在打开圣诞树分享';
-    errorText.textContent = '正在读取照片和祝福…';
-    errorOverlay.classList.remove('hidden');
-    sharedTree = await readTreeShare(sharedId);
-    errorOverlay.classList.add('hidden');
-  } else if (!editMode) {
-    // 静态部署时，可直接把定制好的祝福/照片写入 ./default-share.json
-    sharedTree = await readDefaultTreeShare();
-  }
   let controls = null;
   let landscape;
   const syncPlayback = () => landscape?.setPlaying(
@@ -194,7 +317,14 @@ async function start() {
   });
 }
 
-start().catch((err) => {
+async function bootstrap() {
+  const { proceed, tree } = await resolveInitialTree();
+  if (!proceed) return;
+  sharedTree = tree;
+  await start();
+}
+
+bootstrap().catch((err) => {
   console.error(err);
   showFatalError(err?.message || '初始化 WebGL 渲染环境失败，请检查浏览器硬件加速设置。');
 });

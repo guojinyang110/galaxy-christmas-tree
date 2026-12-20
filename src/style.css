@@ -1434,3 +1434,144 @@ body.gesture-active .sound-toggle {
   scale: 0.72;
   border-width: 2px;
 }
+
+.private-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 22% 18%, rgba(248, 212, 123, 0.12), transparent 26%),
+    radial-gradient(circle at 78% 72%, rgba(243, 166, 210, 0.12), transparent 30%),
+    radial-gradient(ellipse at 50% 40%, #1c0b16 0%, #07040c 55%, #030207 100%);
+}
+
+.private-gate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.65;
+  background-image:
+    radial-gradient(1px 1px at 12% 24%, #fff7e5 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 66%, #ffe7c2 50%, transparent 51%),
+    radial-gradient(1px 1px at 46% 12%, #f7d7ee 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 63% 32%, #fff2dd 50%, transparent 51%),
+    radial-gradient(1px 1px at 82% 18%, #ffe1bd 50%, transparent 51%),
+    radial-gradient(1px 1px at 90% 58%, #f6d3ef 50%, transparent 51%),
+    radial-gradient(1px 1px at 8% 82%, #fff0d4 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 52% 84%, #ffe8c6 50%, transparent 51%);
+}
+
+.private-gate-card {
+  position: relative;
+  width: min(420px, 92vw);
+  padding: 38px 32px 30px;
+  border-radius: 26px;
+  border: 1px solid rgba(248, 212, 123, 0.24);
+  background: rgba(12, 7, 18, 0.84);
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  text-align: center;
+  backdrop-filter: blur(14px);
+}
+
+.private-gate-star {
+  margin-bottom: 8px;
+  color: #f8d47b;
+  font-size: 26px;
+  text-shadow: 0 0 18px rgba(248, 212, 123, 0.75);
+}
+
+.private-gate-title {
+  margin: 0 0 10px;
+  color: #ffe9bd;
+  font-family: "Long Cang", "STKaiti", "KaiTi SC", "KaiTi", serif;
+  font-size: 38px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.private-gate-desc {
+  min-height: 22px;
+  margin: 0 0 22px;
+  color: rgba(255, 241, 225, 0.72);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.private-gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.private-gate-label {
+  color: rgba(255, 236, 205, 0.68);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.private-gate-input {
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid rgba(248, 212, 123, 0.3);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff7ea;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.private-gate-input::placeholder {
+  color: rgba(255, 238, 214, 0.36);
+}
+
+.private-gate-input:focus {
+  border-color: rgba(248, 212, 123, 0.82);
+  box-shadow: 0 0 0 3px rgba(248, 212, 123, 0.12);
+}
+
+.private-gate-submit {
+  margin-top: 4px;
+  padding: 13px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #ffe7b3, #f2bb65);
+  color: #2a1606;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+
+.private-gate-submit:hover {
+  filter: brightness(1.06);
+}
+
+.private-gate-submit:active {
+  transform: translateY(1px);
+}
+
+.private-gate-submit:disabled,
+.private-gate-input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.private-gate-status {
+  min-height: 20px;
+  margin: 14px 0 0;
+  color: #f3b2b2;
+  font-size: 13px;
+  line-height: 1.5;
+}

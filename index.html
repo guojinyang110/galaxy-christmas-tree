@@ -216,6 +216,30 @@
 
   <canvas id="blessing-finale" class="blessing-finale" role="img" hidden></canvas>
 
+  <div id="private-gate" class="private-gate hidden" role="dialog" aria-modal="true" aria-labelledby="private-gate-title">
+    <div class="private-gate-card">
+      <div class="private-gate-star" aria-hidden="true">✦</div>
+      <h2 id="private-gate-title" class="private-gate-title">专属圣诞树</h2>
+      <p id="private-gate-desc" class="private-gate-desc">请输入分享者给你的访问密码</p>
+      <form id="private-gate-form" class="private-gate-form" autocomplete="off">
+        <label class="private-gate-label" for="private-gate-password">访问密码</label>
+        <input
+          id="private-gate-password"
+          class="private-gate-input"
+          type="password"
+          inputmode="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="请输入访问密码"
+          maxlength="128"
+        />
+        <button id="private-gate-submit" class="private-gate-submit" type="submit">打开圣诞树</button>
+      </form>
+      <p id="private-gate-status" class="private-gate-status" role="alert" aria-live="polite"></p>
+    </div>
+  </div>
+
   <div id="webgl-error" class="error-overlay hidden">
     <strong id="webgl-error-title">无法启动 3D 星河场景</strong>
     <p id="webgl-error-text">请使用支持 WebGL2 的最新版 Chrome、Edge、Safari 或 Firefox，并开启硬件加速。</p>

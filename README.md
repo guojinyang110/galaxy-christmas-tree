@@ -57,9 +57,11 @@
 
 ## 个人定制（本副本新增）
 
-- 祝福文字、主题和照片可写入 `public/default-share.json`，页面会在没有 `?s=` 参数时自动加载，访客以只读分享模式查看。
+- 公开的固定祝福可写入 `public/default-share.json`，页面会在没有 `?s=` 参数时自动加载，访客以只读分享模式查看。
+- 隐私模式：先用 `scripts/prepare-private-photos.py` 处理照片，再用 `scripts/encrypt-private-share.mjs` 生成 `public/private-share.json`。照片与祝福文字以 AES-GCM 密文保存，必须同时提供「专属链接中的密钥（`#k=...`）」与访问密码才能解密；公开仓库与站点中不含明文内容。
 - 访问 `?edit=1` 可跳过内置祝福，进入原版编辑/分享模式。原版云端分享后端沿用上游配置，如需改成自己的 Supabase，请同步修改 `src/config/supabase.js` 并按 `supabase/README.md` 部署。
 - 构建前会自动准备 MediaPipe 手势资源（`scripts/prepare-mediapipe.mjs`），因此仓库不再提交约 40MB 的模型与 wasm 文件。
+- 本副本还增加了加密门禁：没有专属链接密钥时页面只显示提示，密码错误会停留在门禁页面。
 
 ## 本地开发
 

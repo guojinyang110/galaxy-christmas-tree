@@ -2,6 +2,7 @@ node_modules/
 dist/
 package-lock.json
 public/mediapipe/
+.private-build/
 .DS_Store
 Thumbs.db
 *.log
