@@ -7,6 +7,9 @@
 //     --out public/private-share.json \
 //     --key-out .private-build/link-key.txt
 //
+// 可选：加 --link-key-file .private-build/link-key.txt 复用已有的专属链接密钥，
+// 这样更新内容后原来的二维码和链接仍然有效。
+//
 // 内容密钥由「密码的 PBKDF2 结果」与「专属链接中的随机密钥」异或得到：
 // 只有同时拥有专属链接和密码才能解密。
 import crypto from 'node:crypto';
@@ -37,6 +40,7 @@ const contentPath = args.content;
 const photosDir = args.photos;
 const outPath = args.out || 'public/private-share.json';
 const keyOutPath = args['key-out'] || '.private-build/link-key.txt';
+const keyFile = args['link-key-file'];
 const password = process.env[args['password-env'] || 'PRIVATE_TREE_PASSWORD'];
 
 if (!contentPath || !photosDir) fail('缺少 --content 或 --photos');
@@ -79,7 +83,14 @@ const lengthPrefix = Buffer.alloc(4);
 lengthPrefix.writeUInt32LE(manifestBytes.byteLength, 0);
 const payload = Buffer.concat([lengthPrefix, manifestBytes, ...photoBuffers]);
 
-const linkKey = crypto.randomBytes(32);
+let linkKey;
+if (keyFile) {
+  const stored = fs.readFileSync(keyFile, 'utf8').trim();
+  linkKey = Buffer.from(stored, 'base64url');
+  if (linkKey.byteLength !== 32) fail('link key 文件内容无效');
+} else {
+  linkKey = crypto.randomBytes(32);
+}
 const salt = crypto.randomBytes(16);
 const iv = crypto.randomBytes(12);
 const passwordKey = crypto.pbkdf2Sync(password, salt, ITERATIONS, 32, 'sha256');
