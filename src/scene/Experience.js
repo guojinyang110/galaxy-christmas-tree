@@ -10,6 +10,12 @@ import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const FIREWORK_COUNTDOWN_END = 3.46;
+const TAP_MAX_MS = 320;
+const LONG_PRESS_MS = 600;
+const LONG_PRESS_MOVE = 14;
+const DOUBLE_TAP_MS = 320;
+const DOUBLE_TAP_DISTANCE = 44;
+const SINGLE_TAP_DELAY_MS = 340;
 
 const QUAD_VS = /* glsl */ `
 varying vec2 vUv;
@@ -84,6 +90,8 @@ export class Experience {
     this.onError = options.onError || (() => {});
     this.onSpark = options.onSpark || (() => {});
     this.onCanvasTap = options.onCanvasTap || (() => {});
+    this.onDoubleTap = options.onDoubleTap || (() => {});
+    this.onLongPress = options.onLongPress || (() => {});
     this.onIntroStart = options.onIntroStart || (() => {});
     this.onFirstFrame = options.onFirstFrame || (() => {});
     this._firstFrameRendered = false;
@@ -158,6 +166,8 @@ export class Experience {
     this.dragging = new Map();
     this.lastPinchDist = 0;
     this.pointerDownMeta = null;
+    this._pendingCanvasTap = 0;
+    this._lastTap = null;
     this._handDetected = false;
     this._handSmoothX = null;
     this._handSmoothY = null;
@@ -922,8 +932,37 @@ export class Experience {
       } catch (_) {}
       this.dragging.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.dragging.size === 1) {
-        this.pointerDownMeta = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+        const meta = {
+          x: e.clientX,
+          y: e.clientY,
+          t: performance.now(),
+          moved: false,
+          longPressTimer: 0,
+          longPressCancelled: false,
+          longPressed: false,
+        };
+        this.pointerDownMeta = meta;
+        if (e.pointerType !== 'mouse' || e.button === 0) {
+          meta.longPressTimer = setTimeout(() => {
+            meta.longPressTimer = 0;
+            if (this.pointerDownMeta !== meta || meta.longPressCancelled || meta.longPressed) return;
+            const current = this.dragging.get(e.pointerId);
+            if (!current) return;
+            if (Math.hypot(current[0] - meta.x, current[1] - meta.y) > LONG_PRESS_MOVE) return;
+            meta.longPressed = true;
+            this._lastTap = null;
+            if (this._pendingCanvasTap) {
+              clearTimeout(this._pendingCanvasTap);
+              this._pendingCanvasTap = 0;
+            }
+            this.onLongPress(meta.x, meta.y);
+          }, LONG_PRESS_MS);
+        }
       } else {
+        if (this.pointerDownMeta?.longPressTimer) {
+          clearTimeout(this.pointerDownMeta.longPressTimer);
+          this.pointerDownMeta.longPressTimer = 0;
+        }
         this.pointerDownMeta = null;
       }
       if (this.dragging.size === 2) {
@@ -942,6 +981,11 @@ export class Experience {
       if (this.pointerDownMeta) {
         const distFromDown = Math.hypot(e.clientX - this.pointerDownMeta.x, e.clientY - this.pointerDownMeta.y);
         if (distFromDown > 7) this.pointerDownMeta.moved = true;
+        if (distFromDown > LONG_PRESS_MOVE && this.pointerDownMeta.longPressTimer) {
+          clearTimeout(this.pointerDownMeta.longPressTimer);
+          this.pointerDownMeta.longPressTimer = 0;
+          this.pointerDownMeta.longPressCancelled = true;
+        }
       }
 
       if (this.dragging.size === 1) {
@@ -961,25 +1005,56 @@ export class Experience {
 
     this._onPointerUp = (e) => {
       const meta = this.pointerDownMeta;
-      if (this.dragging.size === 1 && meta && !meta.moved && performance.now() - meta.t < 320) {
-        if (e.type === 'pointerup') this.onCanvasTap();
-        let handled = false;
-        if (
-          this.photoWall.shouldRender() &&
-          (this.mode === 'SCATTER' || this.mode === 'FOCUS') &&
-          this.introProgress >= 0.72
-        ) {
-          this._setPointerNDC(e.clientX, e.clientY);
-          const hitId = this.resolvePhotoAtNDC(this._ndc.x, this._ndc.y, 4);
-          if (this.mode === 'FOCUS') {
-            this.exitFocus();
-            handled = true;
-          } else if (hitId) {
-            handled = this.focusPhoto(hitId);
+      if (meta?.longPressTimer) {
+        clearTimeout(meta.longPressTimer);
+        meta.longPressTimer = 0;
+      }
+      if (
+        this.dragging.size === 1 &&
+        meta &&
+        e.type === 'pointerup' &&
+        !meta.moved &&
+        !meta.longPressed &&
+        performance.now() - meta.t < TAP_MAX_MS
+      ) {
+        const now = performance.now();
+        const isDoubleTap = Boolean(
+          this._lastTap &&
+          now - this._lastTap.t <= DOUBLE_TAP_MS &&
+          Math.hypot(e.clientX - this._lastTap.x, e.clientY - this._lastTap.y) <= DOUBLE_TAP_DISTANCE
+        );
+        if (isDoubleTap) {
+          this._lastTap = null;
+          if (this._pendingCanvasTap) {
+            clearTimeout(this._pendingCanvasTap);
+            this._pendingCanvasTap = 0;
           }
-        }
-        if (!handled) {
-          this.triggerSparkAtClient(e.clientX, e.clientY);
+          this.onDoubleTap(e.clientX, e.clientY);
+        } else {
+          this._lastTap = { t: now, x: e.clientX, y: e.clientY };
+          if (this._pendingCanvasTap) clearTimeout(this._pendingCanvasTap);
+          this._pendingCanvasTap = setTimeout(() => {
+            this._pendingCanvasTap = 0;
+            if (this.active) this.onCanvasTap();
+          }, SINGLE_TAP_DELAY_MS);
+          let handled = false;
+          if (
+            this.photoWall.shouldRender() &&
+            (this.mode === 'SCATTER' || this.mode === 'FOCUS') &&
+            this.introProgress >= 0.72
+          ) {
+            this._setPointerNDC(e.clientX, e.clientY);
+            const hitId = this.resolvePhotoAtNDC(this._ndc.x, this._ndc.y, 4);
+            if (this.mode === 'FOCUS') {
+              this.exitFocus();
+              handled = true;
+            } else if (hitId) {
+              handled = this.focusPhoto(hitId);
+            }
+          }
+          if (!handled) {
+            this.triggerSparkAtClient(e.clientX, e.clientY);
+          }
         }
       }
       this.dragging.delete(e.pointerId);
@@ -1091,6 +1166,13 @@ export class Experience {
 
   dispose() {
     this.active = false;
+    clearTimeout(this._pendingCanvasTap);
+    this._pendingCanvasTap = 0;
+    if (this.pointerDownMeta?.longPressTimer) {
+      clearTimeout(this.pointerDownMeta.longPressTimer);
+    }
+    this.pointerDownMeta = null;
+    this._lastTap = null;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibility);

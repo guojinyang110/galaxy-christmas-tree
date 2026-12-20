@@ -3,6 +3,7 @@ import { normalizeImageFile } from '../storage/PhotoStore.js';
 import { MAX_SHARE_PHOTOS, treeShareUrl } from '../storage/TreeShare.js';
 import { TreeShareDialog } from './TreeShareDialog.js';
 import { BlessingFinale } from './BlessingFinale.js';
+import { SnowEffect } from './SnowEffect.js';
 import {
   getFullscreenElement,
   isFullscreenSupported,
@@ -38,9 +39,8 @@ const DEFAULT_BLESSING = {
 };
 
 export class Controls {
-  constructor({ experience, handController, photoStore, sharedTree, sound = null, onOpeningPlaybackChange }) {
+  constructor({ experience, photoStore, sharedTree, sound = null, onOpeningPlaybackChange }) {
     this.experience = experience;
-    this.handController = handController;
     this.photoStore = photoStore;
     this.sound = sound;
     this.shared = Boolean(sharedTree);
@@ -55,7 +55,10 @@ export class Controls {
     this.modeLabel = document.getElementById('mode-label');
     this.themeGroup = document.getElementById('theme-group');
     this.selectQuality = document.getElementById('select-quality');
-    this.btnCam = document.getElementById('btn-cam');
+    this.btnSnow = document.getElementById('btn-snow');
+    this.snowEffect = new SnowEffect(document.getElementById('snow-layer'));
+    this._isCoarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches || false;
+    this._shakeAsked = false;
     this.btnPhotos = document.getElementById('btn-photos');
     this.photoBadge = document.getElementById('photo-badge');
     this.btnBlessing = document.getElementById('btn-blessing');
@@ -76,16 +79,6 @@ export class Controls {
     this.btnPhotoClear = document.getElementById('btn-photo-clear');
     this.photoGrid = document.getElementById('photo-grid');
 
-    this.camHud = document.getElementById('cam-hud');
-    this.handReticle = document.getElementById('hand-reticle');
-    this.btnCamCollapse = document.getElementById('btn-cam-collapse');
-    this.btnCamClose = document.getElementById('btn-cam-close');
-    this.camCollapsed = false;
-    this._lastReticle = { visible: false, px: -1, py: -1, locked: false, pinching: false };
-    this.gestureBadge = document.getElementById('gesture-badge');
-    this.camProgress = document.getElementById('cam-progress');
-    this.camProgressBar = document.getElementById('cam-progress-bar');
-    this.camError = document.getElementById('cam-error');
     this.statusEl = document.getElementById('status');
     this.hintEl = document.getElementById('hint');
 
@@ -447,12 +440,10 @@ export class Controls {
       if (!this.hintEl || this.hintEl.classList.contains('is-toast')) return;
       const compact = this.experience.mobile || this.viewportW <= 820;
       if (compact) {
-        this.hintEl.textContent = this.shared
-          ? '单指旋转 · 双指缩放 · 点击撒星光/照片'
-          : '单指旋转 · 双指缩放 · 点击撒星光 · 点击文字改祝福';
+        this.hintEl.textContent = '旋转/缩放 · 点击撒星 · 双击切星云 · 长按许愿烟花';
       } else {
         this.hintEl.textContent =
-          '拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云';
+          '拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · 双击切星云 · 长按许愿放烟花';
       }
     };
     this._updateHintText();
@@ -656,98 +647,6 @@ export class Controls {
     this.photoModal.classList.add('hidden');
   }
 
-  setCamCollapsed(collapsed) {
-    this.camCollapsed = Boolean(collapsed);
-    this.camHud?.classList.toggle('is-collapsed', this.camCollapsed);
-    this.handController?.setPreviewVisible(!this.camCollapsed);
-    if (this.btnCamCollapse) {
-      this.btnCamCollapse.textContent = this.camCollapsed ? '展开' : '收起';
-      this.btnCamCollapse.setAttribute('aria-label', this.camCollapsed ? '展开摄像头画面' : '收起摄像头画面');
-    }
-  }
-
-  handleCamState({ active, loading, message, error, progress }) {
-    const isActive = Boolean(active);
-    this.btnCam.classList.toggle('active', isActive);
-    document.body.classList.toggle('gesture-active', isActive);
-    this.experience.setGesturePerformanceMode(isActive);
-    if (isActive) {
-      this.handController?.setPreviewVisible(!this.camCollapsed);
-    } else {
-      this.updateReticle({ visible: false });
-    }
-    if (active || loading || error) {
-      this.camHud.classList.remove('hidden');
-    } else {
-      this.camHud.classList.add('hidden');
-    }
-    if (this.camProgress && this.camProgressBar) {
-      if (loading && typeof progress === 'number') {
-        this.camProgress.classList.remove('hidden');
-        this.camProgressBar.style.width = `${Math.max(4, Math.min(100, progress))}%`;
-      } else {
-        this.camProgress.classList.add('hidden');
-        this.camProgressBar.style.width = '0%';
-      }
-    }
-    if (error) {
-      this.setCamCollapsed(false);
-      this.camError.textContent = error;
-      this.camError.classList.remove('hidden');
-      this.gestureBadge.textContent = '手势不可用';
-      this.gestureBadge.classList.remove('active');
-    } else {
-      this.camError.classList.add('hidden');
-      if (message) {
-        this.gestureBadge.textContent = message;
-      }
-    }
-  }
-
-  handleGestureLabel(text, detected) {
-    this.gestureBadge.textContent = text;
-    this.gestureBadge.classList.toggle('active', Boolean(detected));
-    if (!detected) {
-      this.updateReticle({ visible: false });
-    }
-  }
-
-  updateReticle({ visible, x = 0.5, y = 0.5, locked = false, pinching = false }) {
-    if (!this.handReticle) return;
-    const prev = this._lastReticle;
-    if (!visible) {
-      if (!prev.visible) return;
-      prev.visible = false;
-      prev.locked = false;
-      prev.pinching = false;
-      this.handReticle.classList.add('hidden');
-      this.handReticle.classList.remove('is-locked', 'is-pinching');
-      return;
-    }
-
-    if (!prev.visible) {
-      this.handReticle.classList.remove('hidden');
-    }
-    const nextLocked = Boolean(locked);
-    if (nextLocked !== prev.locked) {
-      this.handReticle.classList.toggle('is-locked', nextLocked);
-      prev.locked = nextLocked;
-    }
-    const nextPinching = Boolean(pinching);
-    if (nextPinching !== prev.pinching) {
-      this.handReticle.classList.toggle('is-pinching', nextPinching);
-      prev.pinching = nextPinching;
-    }
-    const px = (x * this.viewportW).toFixed(1);
-    const py = (y * this.viewportH).toFixed(1);
-    if (!prev.visible || px !== prev.px || py !== prev.py) {
-      this.handReticle.style.translate = `calc(${px}px - 50%) calc(${py}px - 50%)`;
-      prev.px = px;
-      prev.py = py;
-    }
-    prev.visible = true;
-  }
-
   _beginEditGreeting() {
     if (this.shared || this.editingGreeting) return;
     this.editingGreeting = true;
@@ -848,6 +747,20 @@ export class Controls {
     if (this.experience.mobile || this.viewportW <= 820) this.setToolbarHidden(true);
   }
 
+  toggleTreeAndNebula() {
+    if (this.experience.photoFireworks.playing) return;
+    const nextMode = this.experience.mode === 'TREE' ? 'SCATTER' : 'TREE';
+    this.experience.setMode(nextMode);
+    this.syncModeUI();
+    this.sound?.playSfx(nextMode === 'SCATTER' ? 'explode' : 'gather');
+  }
+
+  wishFireworks() {
+    if (this.experience.photoFireworks.playing) return;
+    this.startFireworks();
+    this._showToast('许愿成功，烟花马上绽放 ✨', 2200);
+  }
+
   _bindEvents() {
     this.btnRotate.addEventListener('click', () => {
       this.experience.setAutoRotate(!this.experience.autoRotate);
@@ -859,12 +772,7 @@ export class Controls {
       this.syncModeUI();
     });
 
-    this.btnMode.addEventListener('click', () => {
-      const nextMode = this.experience.mode === 'TREE' ? 'SCATTER' : 'TREE';
-      this.experience.setMode(nextMode);
-      this.syncModeUI();
-      this.sound?.playSfx(nextMode === 'SCATTER' ? 'explode' : 'gather');
-    });
+    this.btnMode.addEventListener('click', () => this.toggleTreeAndNebula());
     this.btnPhotoFireworks.addEventListener('click', () => {
       if (this.experience.photoFireworks.playing) {
         this.experience.photoFireworks.stop();
@@ -877,16 +785,18 @@ export class Controls {
       this.experience.setQuality(e.target.value);
     });
 
-    this.btnCam.addEventListener('click', () => {
-      this.handController.toggle();
-    });
-
-    this.btnCamCollapse?.addEventListener('click', () => {
-      this.setCamCollapsed(!this.camCollapsed);
-    });
-
-    this.btnCamClose.addEventListener('click', () => {
-      this.handController.stop();
+    this.btnSnow?.addEventListener('click', () => {
+      this.snowEffect.trigger();
+      if (this._isCoarsePointer && !this._shakeAsked) {
+        this._shakeAsked = true;
+        this.snowEffect.enableShake().then((result) => {
+          if (result === 'enabled') {
+            this._showToast('飘雪来啦 ❄ 摇一摇手机也能下雪', 2800);
+          } else if (result === 'denied') {
+            this._showToast('点击「飘雪」仍可下雪', 2400);
+          }
+        }).catch(() => {});
+      }
     });
 
     this.btnPhotos?.addEventListener('click', () => this.openPhotoModal());

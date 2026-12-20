@@ -1575,3 +1575,39 @@ body.gesture-active .sound-toggle {
   font-size: 13px;
   line-height: 1.5;
 }
+
+.snow-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.snowflake {
+  position: absolute;
+  top: -10vh;
+  color: #ffffff;
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols", sans-serif;
+  line-height: 1;
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.75);
+  opacity: 0;
+  animation-name: snow-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes snow-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  12% {
+    opacity: var(--alpha, 0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 0px), 118vh, 0) rotate(var(--spin, 180deg));
+  }
+}
