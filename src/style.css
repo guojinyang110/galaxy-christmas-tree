@@ -1234,7 +1234,6 @@ a.tool-btn {
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92), 0 0 18px var(--accent-soft);
 }
 
-.intro-poetry.poetry-font-ready .poetry-to,
 .intro-poetry.poetry-font-ready .poetry-lines {
   font-family: "Long Cang", "STKaiti", "Kaiti SC", "KaiTi", "Songti SC", "STSong", "FangSong", "Noto Serif SC", Georgia, serif;
 }
